@@ -1574,6 +1574,12 @@ def logout_user(
                     UserSessionModel.user_id == user_id
                 ).update({"status": "logged_out", "last_active": now})
                 db.commit()
+                safe_broadcast({
+                    "type": "SESSION_UPDATED",
+                    "user_id": user_id,
+                    "session_id": sid,
+                    "status": "logged_out"
+                })
         except Exception as exc:
             logger.warning(f"Session logout note: {exc}")
     return {"status": "success", "message": "Logged out successfully."}
@@ -2959,6 +2965,11 @@ def update_inventory_units(
 
     db.add(item)
     db.flush()
+    safe_broadcast({
+        "type": "INVENTORY_UPDATED",
+        "blood_type": item.blood_type,
+        "units_available": item.units_available
+    })
     return item.to_dict()
 
 # ==========================================
@@ -3891,10 +3902,17 @@ def update_user_profile(
     except Exception as exc:
         logger.warning(f"Failed to sync profile update to R2: {exc}")
 
+    user_dict = current_user.to_dict()
+    safe_broadcast({
+        "type": "PROFILE_UPDATED",
+        "user_email": current_user.email,
+        "user": user_dict
+    })
+
     return {
         "status": "success",
         "message": "Clinician profile updated successfully.",
-        "user": current_user.to_dict()
+        "user": user_dict
     }
 
 # ==========================================
@@ -4367,6 +4385,11 @@ async def upload_user_avatar(
 
     # Continuous disaster recovery master mirror update
     sync_user_state_to_r2(current_user.email, db)
+    safe_broadcast({
+        "type": "AVATAR_UPDATED",
+        "user_email": current_user.email,
+        "photo_url": effective_url
+    })
 
     return {
         "photoUrl": effective_url,
