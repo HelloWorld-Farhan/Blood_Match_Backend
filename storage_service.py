@@ -317,7 +317,7 @@ def list_user_assets(authenticated_email: str, category: Optional[str] = None) -
             key = obj["Key"]
             items.append({
                 "s3_key": key,
-                "public_url": f"{R2_PUBLIC_URL}/{key}" if R2_PUBLIC_URL else f"https://{R2_BUCKET_NAME}.r2.dev/{key}",
+                "public_url": f"{R2_PUBLIC_URL}/{key}" if R2_PUBLIC_URL else f"/{key}",
                 "size_bytes": obj.get("Size", 0),
                 "last_modified": obj.get("LastModified").isoformat() if obj.get("LastModified") else None
             })

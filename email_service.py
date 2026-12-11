@@ -32,6 +32,17 @@ SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in ("true", "1", "yes")
 # Autonomous Google Apps Script Webhook Integration (strictly from environment)
 GOOGLE_APP_SCRIPT_URL = os.getenv("GOOGLE_APP_SCRIPT_URL", "").strip()
 
+def _resolve_frontend_url() -> str:
+    """Resolve frontend base URL from FRONTEND_URL or first non-localhost CORS_ORIGINS entry."""
+    url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+    if url:
+        return url
+    for orig in os.getenv("CORS_ORIGINS", "").split(","):
+        candidate = orig.strip().rstrip("/")
+        if candidate.startswith(("http://", "https://")) and "localhost" not in candidate and "127.0.0.1" not in candidate:
+            return candidate
+    return ""
+
 TEMPLATES_DIR = os.path.join(os.path.dirname(__file__), "templates", "email")
 
 def load_template(filename: str, fallback_string: str) -> Template:
@@ -1801,6 +1812,14 @@ def send_live_tracking_match_email(
     clinician_name = sanitize_recipient_name(clinician_name) or "Emergency Clinician"
     donor_name = sanitize_recipient_name(donor_name)
     subject = f"🚨 Compatible Blood Arrived! Live Tracking Match for Patient {patient_name} ({blood_type})"
+    frontend_url = _resolve_frontend_url()
+    triage_url = f"{frontend_url}/dashboard/emergency" if frontend_url else ""
+    triage_text_line = (
+        f"You can contact this donor immediately or view their dossier on your Emergency Triage Board:\n{triage_url}"
+        if triage_url
+        else "You can contact this donor immediately or view their dossier on your Emergency Triage Board in BloodMatch."
+    )
+    triage_btn_html = f'\n        <a href="{triage_url}" class="btn">View Triage Board</a>' if triage_url else ""
 
     text_body = f"""LIVE TRACKING ALERT: COMPATIBLE BLOOD HAS ARRIVED
 
@@ -1818,8 +1837,7 @@ MATCHED COMPATIBLE DONOR:
 - Email: {donor_email}
 - Location: {donor_location}
 
-You can contact this donor immediately or view their dossier on your Emergency Triage Board:
-https://blood-match-software.bloodmatch-support.workers.dev/dashboard/emergency
+{triage_text_line}
 
 BloodMatch Emergency Transfusion Network • Live Proximity Tracking Node
 """
@@ -1902,8 +1920,7 @@ BloodMatch Emergency Transfusion Network • Live Proximity Tracking Node
       </div>
 
       <div style="text-align: center; margin-top: 18px;">
-        <a href="tel:{donor_phone}" class="btn" style="background: #059669; margin-right: 8px;">📞 Call Donor Directly</a>
-        <a href="https://blood-match-software.bloodmatch-support.workers.dev/dashboard/emergency" class="btn">View Triage Board</a>
+        <a href="tel:{donor_phone}" class="btn" style="background: #059669; margin-right: 8px;">📞 Call Donor Directly</a>{triage_btn_html}
       </div>
     </div>
     <div class="footer">

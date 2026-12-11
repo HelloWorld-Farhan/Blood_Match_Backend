@@ -183,14 +183,17 @@ app = FastAPI(
 
 PORT = int(os.getenv("PORT", 8000))
 CORS_ORIGINS_RAW = os.getenv("CORS_ORIGINS", "").strip()
+FRONTEND_URL = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 DEFAULT_EXPLICIT_ORIGINS = [
-    "https://blood-match-software.bloodmatch-support.workers.dev",
     "http://localhost:5173",
     "http://localhost:3000",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000"
 ]
-explicit_origins = list(set(DEFAULT_EXPLICIT_ORIGINS + ([orig.strip() for orig in CORS_ORIGINS_RAW.split(",") if orig.strip()] if CORS_ORIGINS_RAW else [])))
+env_origins = [orig.strip().rstrip("/") for orig in CORS_ORIGINS_RAW.split(",") if orig.strip()] if CORS_ORIGINS_RAW else []
+if FRONTEND_URL:
+    env_origins.append(FRONTEND_URL)
+explicit_origins = list(set(DEFAULT_EXPLICIT_ORIGINS + env_origins))
 
 # Requirement 1: Fallback regex for modern hosting providers (Vercel, Cloudflare Pages/Workers, Netlify, localhost)
 ORIGIN_REGEX = r"^https?:\/\/(.*\.vercel\.app|.*\.pages\.dev|.*\.workers\.dev|.*\.netlify\.app|localhost|127\.0\.0\.1)(:\d+)?$"
@@ -272,27 +275,8 @@ async def websocket_endpoint(websocket: WebSocket):
         ws_manager.disconnect(websocket)
 
 
-# Cloudflare R2 Object Storage Configuration (Strictly from Environment Variables)
-R2_ENDPOINT = os.getenv("R2_ENDPOINT", "")
-R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
-R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
-R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "bloodmatch-storage")
-R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "").rstrip("/")
-
-def get_r2_client():
-    if not (R2_ENDPOINT and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY):
-        return None
-    try:
-        return boto3.client(
-            "s3",
-            endpoint_url=R2_ENDPOINT,
-            aws_access_key_id=R2_ACCESS_KEY_ID,
-            aws_secret_access_key=R2_SECRET_ACCESS_KEY,
-            region_name="auto"
-        )
-    except Exception as exc:
-        logger.warning(f"R2 client connection error: {exc}")
-        return None
+# Cloudflare R2 Object Storage Configuration (delegated to storage_service)
+from storage_service import get_r2_client, R2_BUCKET_NAME, R2_PUBLIC_URL
 
 def sync_user_state_to_r2(user_email: str, db: Session) -> Optional[dict]:
     """
@@ -737,35 +721,6 @@ def register_user(
                         db.flush()
                         break
 
-    # Check across Cloudflare R2 backup to guarantee mobile number uniqueness
-    try:
-        from storage_service import get_r2_client, R2_BUCKET_NAME
-        r2 = get_r2_client()
-        if r2:
-            paginator = r2.get_paginator("list_objects_v2")
-            for page in paginator.paginate(Bucket=R2_BUCKET_NAME, Prefix="users/"):
-                for obj in page.get("Contents", []):
-                    key = obj.get("Key", "")
-                    if key.endswith("/auth_record.json"):
-                        try:
-                            record_obj = r2.get_object(Bucket=R2_BUCKET_NAME, Key=key)
-                            r2_record = json.loads(record_obj["Body"].read().decode("utf-8"))
-                            r2_email = r2_record.get("email", "").strip().lower()
-                            r2_phone = r2_record.get("phone")
-                            if r2_email != email_clean and r2_phone and match_phone_numbers(phone_clean, r2_phone):
-                                raise HTTPException(
-                                    status_code=status.HTTP_400_BAD_REQUEST,
-                                    detail="This mobile number is already registered with another account. Each account must have a unique phone number."
-                                )
-                        except HTTPException:
-                            raise
-                        except Exception:
-                            continue
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.warning(f"R2 uniqueness check warning: {exc}")
-
     # 3. Check for existing account (Local DB or R2 permanent mirror)
     existing_user = get_user_by_email_or_r2(email_clean, db)
     if existing_user:
@@ -802,7 +757,8 @@ def register_user(
             db.add(otp_record)
             db.commit()
 
-            send_verification_email(
+            background_tasks.add_task(
+                send_verification_email,
                 recipient_email=email_clean,
                 recipient_name=existing_user.full_name,
                 otp_code=otp_code
@@ -843,8 +799,9 @@ def register_user(
     db.add(otp_record)
     db.flush()
 
-    # 5. Dispatch Jinja2 Rendered Email
-    send_verification_email(
+    # 5. Dispatch Jinja2 Rendered Email in background for instant signup response
+    background_tasks.add_task(
+        send_verification_email,
         recipient_email=email_clean,
         recipient_name=new_user.full_name,
         otp_code=otp_code
@@ -1449,7 +1406,8 @@ def login_user(
             db.add(otp_record)
             db.commit()
 
-            send_2fa_login_email(
+            background_tasks.add_task(
+                send_2fa_login_email,
                 recipient_email=user.email,
                 recipient_name=user.full_name,
                 otp_code=otp_2fa,

@@ -3,7 +3,7 @@
  * BLOODMATCH EMERGENCY TRANSFUSION NETWORK
  * Autonomous Google Apps Script Email Delivery Webhook (Code.gs)
  * =========================================================================
- * 
+ *
  * Capabilities:
  * 1. Account Registration OTP Verification (`otp_verification` / `verification`)
  * 2. Adaptive 2FA Step-Up Login Code (`2fa_login` / `step_up_otp`)
@@ -12,7 +12,7 @@
  * 5. Password Changed Confirmation with Audit Trail (`password_changed`)
  * 6. Account Lockout Emergency Reset Alert (`account_lockout` / `lockout_alert`)
  * 7. Verified Profile Welcome & Activation Notification (`welcome_thankyou` / `welcome`)
- * 
+ *
  * Deployment:
  * - Deploy as Web App -> Execute as: Me -> Who has access: Anyone
  */
@@ -33,9 +33,9 @@ function myFunction() {
 function testFulfillRequesterEmail() {
   var currentEmail = Session.getActiveUser().getEmail();
   var recipient = currentEmail ? currentEmail : "test@bloodmatch.io";
-  
+
   Logger.log("Testing Transfusion Fulfilled Requester Email to: " + recipient);
-  
+
   var mockEvent = {
     postData: {
       contents: JSON.stringify({
@@ -51,7 +51,7 @@ function testFulfillRequesterEmail() {
       })
     }
   };
-  
+
   var result = doPost(mockEvent);
   return result.getContent();
 }
@@ -59,9 +59,9 @@ function testFulfillRequesterEmail() {
 function testFulfillDonorEmail() {
   var currentEmail = Session.getActiveUser().getEmail();
   var recipient = currentEmail ? currentEmail : "test@bloodmatch.io";
-  
+
   Logger.log("Testing Transfusion Fulfilled Donor Gratitude Email to: " + recipient);
-  
+
   var mockEvent = {
     postData: {
       contents: JSON.stringify({
@@ -75,7 +75,7 @@ function testFulfillDonorEmail() {
       })
     }
   };
-  
+
   var result = doPost(mockEvent);
   return result.getContent();
 }
@@ -83,9 +83,9 @@ function testFulfillDonorEmail() {
 function testEmailWebhook() {
   var currentEmail = Session.getActiveUser().getEmail();
   var recipient = currentEmail ? currentEmail : "test@bloodmatch.io";
-  
+
   Logger.log("Initiating BloodMatch test verification email to: " + recipient);
-  
+
   var mockEvent = {
     postData: {
       contents: JSON.stringify({
@@ -96,7 +96,7 @@ function testEmailWebhook() {
       })
     }
   };
-  
+
   var result = doPost(mockEvent);
   var output = result.getContent();
   Logger.log("Execution Output: " + output);
@@ -128,7 +128,7 @@ function doGet(e) {
       "live_tracking_match_alert"
     ]
   };
-  
+
   Logger.log("[BloodMatch Gateway] Health check passed. Webhook operational.");
   return ContentService.createTextOutput(JSON.stringify(responseData))
     .setMimeType(ContentService.MimeType.JSON);
@@ -329,8 +329,8 @@ function buildEmailContent(action, name, payload) {
 function buildVerificationEmail(name, payload) {
   var code = payload.otp_code || payload.code || "------";
   var subject = "BloodMatch Verification Code: " + code;
-  
-  var textBody = 
+
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "Account Verification Code\n\n" +
     "Hello, " + name + ",\n\n" +
@@ -376,7 +376,7 @@ function build2FALoginEmail(name, payload) {
   var ip = payload.ip_address || "Encrypted LAN Node";
   var subject = "BloodMatch 2FA Login Code: " + code;
 
-  var textBody = 
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "Two-Factor Authentication Step-Up\n\n" +
     "Hello, " + name + ",\n\n" +
@@ -439,7 +439,7 @@ function buildNewSessionEmail(name, payload) {
   var timestamp = payload.timestamp || new Date().toUTCString();
   var subject = "Security Notice: New Session Login on BloodMatch";
 
-  var textBody = 
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "Security Advisory: New Device Session\n\n" +
     "Hello, " + name + ",\n\n" +
@@ -502,7 +502,7 @@ function buildPasswordResetEmail(name, payload) {
   var code = payload.otp_code || payload.code || "------";
   var subject = "BloodMatch Password Reset Verification Code: " + code;
 
-  var textBody = 
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "Password Reset Verification Code\n\n" +
     "Hello, " + name + ",\n\n" +
@@ -548,7 +548,7 @@ function buildPasswordChangedEmail(name, payload) {
   var ip = payload.ip_address || "Encrypted Network Node";
   var subject = "Security Notice: BloodMatch Password Successfully Updated";
 
-  var textBody = 
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "Security Password Updated\n\n" +
     "Hello, " + name + ",\n\n" +
@@ -606,7 +606,7 @@ function buildLockoutEmail(name, payload) {
   var unlockCode = payload.unlock_code || payload.code || "------";
   var subject = "🚨 URGENT: BloodMatch Account Locked - Emergency Reset Code: " + unlockCode;
 
-  var textBody = 
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "SECURITY LOCKOUT ALERT: 3 Consecutive Failed Attempts\n\n" +
     "Hello, " + name + ",\n\n" +
@@ -650,7 +650,7 @@ function buildWelcomeEmail(name, payload) {
   var memberId = payload.member_id || payload.custom_id || "";
   var subject = "Welcome to BloodMatch Emergency Transfusion Network";
 
-  var textBody = 
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "Profile Verified & Activated\n\n" +
     "Welcome, " + name + ",\n\n" +
@@ -691,7 +691,7 @@ function buildDonorThankYouEmail(name, payload) {
   var location = payload.location || payload.city || "your registered locality";
   var subject = "Thank You for Registering as a Voluntary Blood Donor - BloodMatch";
 
-  var textBody = 
+  var textBody =
     "BloodMatch Emergency Transfusion Network\n" +
     "Voluntary Blood Donor Registration\n\n" +
     "Hello, " + name + ",\n\n" +
@@ -1117,4 +1117,3 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
-
